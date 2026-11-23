@@ -1,0 +1,259 @@
+---
+title: "Graduate School Admissions Analysis"
+author: "Ava Magalei"
+date: "November 2026"
+output: html_document
+---
+
+# Introduction
+
+The purpose of this analysis is to investigate which factors are associated with graduate school admission. The dataset includes GRE scores, undergraduate GPA, and undergraduate institution rank for 400 applicants. Because admission is recorded as a binary outcome, logistic regression will be used to examine how these variables relate to the likelihood of admission. Several models will be compared to determine which combination of predictors best explains admission outcomes.
+
+# Data Preparation
+
+First, the dataset was imported into R and examined to understand its structure. The admission and institution rank variables were converted into factors because they represent categorical information rather than continuous numerical measurements.
+
+```{r}
+library(tidyverse)
+library(broom)
+library(knitr)
+
+GradSchool_Admissions <- read_csv("GradSchool_Admissions.csv")
+
+admissions <- GradSchool_Admissions %>%
+  mutate(
+    admit = as.factor(admit),
+    rank = as.factor(rank)
+  )
+
+glimpse(admissions)
+summary(admissions)
+```
+
+The dataset contains 400 observations and four variables. Admission is coded as 0 for applicants who were not admitted and 1 for applicants who were admitted. The predictor variables include GRE score, GPA, and undergraduate institution rank.
+
+```{r}
+colSums(is.na(admissions))
+
+admissions %>%
+  count(admit) %>%
+  mutate(percentage = n / sum(n) * 100)
+```
+
+# Exploratory Data Analysis
+
+Before building the regression models, the data were explored to identify patterns and possible relationships between the predictor variables and admission outcomes.
+
+## Admission Outcomes
+
+```{r}
+ggplot(admissions, aes(x = admit)) +
+  geom_bar(fill = "steelblue") +
+  labs(
+    title = "Graduate School Admission Outcomes",
+    x = "Admission Status (0 = No, 1 = Yes)",
+    y = "Number of Applicants"
+  ) +
+  theme_minimal()
+```
+
+## GRE Scores and Admission
+
+```{r}
+ggplot(admissions, aes(x = admit, y = gre, fill = admit)) +
+  geom_boxplot() +
+  labs(
+    title = "GRE Scores by Admission Status",
+    x = "Admission Status (0 = No, 1 = Yes)",
+    y = "GRE Score"
+  ) +
+  theme_minimal() +
+  guides(fill = "none")
+```
+
+## GPA and Admission
+
+```{r}
+ggplot(admissions, aes(x = admit, y = gpa, fill = admit)) +
+  geom_boxplot() +
+  labs(
+    title = "GPA by Admission Status",
+    x = "Admission Status (0 = No, 1 = Yes)",
+    y = "Undergraduate GPA"
+  ) +
+  theme_minimal() +
+  guides(fill = "none")
+```
+
+## Undergraduate Institution Rank
+
+```{r}
+admissions %>%
+  count(rank, admit) %>%
+  group_by(rank) %>%
+  mutate(proportion = n / sum(n)) %>%
+  ggplot(aes(x = rank, y = proportion, fill = admit)) +
+  geom_col() +
+  labs(
+    title = "Admission Proportions by Undergraduate Institution Rank",
+    x = "Institution Rank (1 = Top Tier)",
+    y = "Proportion of Applicants",
+    fill = "Admission"
+  ) +
+  theme_minimal()
+```
+
+## Summary of Exploratory Findings
+
+The exploratory analysis showed differences between applicants who were admitted and those who were not. Admitted applicants had an average GRE score of approximately 619, compared with approximately 573 for non-admitted applicants. Their average GPA was also higher, at approximately 3.49 compared with 3.34. These patterns suggest that GRE scores, GPA, and undergraduate institution rank may be useful predictors of graduate school admission.
+
+# Logistic Regression Models
+
+Because the admission variable has two possible outcomes, logistic regression was selected as the appropriate modeling method. Three models were created to examine how adding predictors affects model performance.
+
+## Model 1: GRE Score
+
+```{r}
+model1 <- glm(
+  admit ~ gre,
+  data = admissions,
+  family = binomial
+)
+
+summary(model1)
+```
+
+## Model 2: GRE Score and GPA
+
+```{r}
+model2 <- glm(
+  admit ~ gre + gpa,
+  data = admissions,
+  family = binomial
+)
+
+summary(model2)
+```
+
+## Model 3: GRE Score, GPA, and Institution Rank
+
+```{r}
+model3 <- glm(
+  admit ~ gre + gpa + rank,
+  data = admissions,
+  family = binomial
+)
+
+summary(model3)
+```
+
+# Model Comparison and Selection
+
+The three models were compared using Akaike's Information Criterion (AIC). A lower AIC indicates a better balance between model fit and complexity.
+
+```{r}
+AIC(model1, model2, model3)
+```
+
+Likelihood ratio tests were also used to determine whether adding predictors significantly improved the models.
+
+```{r}
+anova(model1, model2, test = "Chisq")
+
+anova(model2, model3, test = "Chisq")
+```
+
+The first comparison examines whether adding GPA improves the model containing only GRE score. The second examines whether adding institution rank further improves the model containing GRE and GPA.
+
+The third model had the lowest AIC value of approximately 470.52, compared with 486.34 for Model 2 and 490.06 for Model 1. The likelihood ratio tests also indicated that adding GPA and institution rank significantly improved the models. Based on these comparisons, Model 3 was selected as the preferred model.
+
+## Interpreting the Final Model
+
+The coefficients of the final model were converted into odds ratios to make the results easier to interpret.
+
+```{r}
+tidy(model3, exponentiate = TRUE, conf.int = TRUE) %>%
+  kable(
+    digits = 3,
+    caption = "Odds Ratios for the Final Logistic Regression Model"
+  )
+```
+
+An odds ratio greater than 1 indicates an increase in the odds of admission, while an odds ratio below 1 indicates a decrease. GRE score and GPA were positively associated with admission. Undergraduate institution ranks 2, 3, and 4 had lower odds of admission compared with rank 1, which served as the reference category.
+
+# Model Evaluation
+
+To evaluate how well the final model predicted admission outcomes, the data were divided into training and testing groups. Approximately 80% of the observations were used to train the model, while the remaining 20% were reserved for testing.
+
+```{r}
+set.seed(123)
+
+train_rows <- unlist(
+  lapply(
+    split(seq_len(nrow(admissions)), admissions$admit),
+    function(x) sample(x, floor(0.8 * length(x)))
+  )
+)
+
+training_data <- admissions[train_rows, ]
+testing_data <- admissions[-train_rows, ]
+
+nrow(training_data)
+nrow(testing_data)
+```
+
+The final model was fitted using the training data. Predicted admission probabilities were then generated for the testing data. A probability of 0.5 or greater was classified as an admission.
+
+```{r}
+final_model <- glm(
+  admit ~ gre + gpa + rank,
+  data = training_data,
+  family = binomial
+)
+
+predicted_probabilities <- predict(
+  final_model,
+  newdata = testing_data,
+  type = "response"
+)
+
+predicted_admissions <- ifelse(
+  predicted_probabilities >= 0.5,
+  1,
+  0
+)
+
+actual_admissions <- as.numeric(
+  as.character(testing_data$admit)
+)
+
+confusion_matrix <- table(
+  Actual = actual_admissions,
+  Predicted = predicted_admissions
+)
+
+confusion_matrix
+```
+
+## Accuracy
+
+```{r}
+accuracy <- sum(diag(confusion_matrix)) / sum(confusion_matrix)
+
+baseline_accuracy <- max(
+  table(actual_admissions)
+) / length(actual_admissions)
+
+accuracy
+baseline_accuracy
+```
+
+The final model achieved an accuracy of approximately 69.14%, compared with a baseline accuracy of approximately 67.90%. Although the model performed slightly better than the baseline, the improvement was relatively small. The confusion matrix also showed that the model was better at identifying applicants who were not admitted than those who were admitted.
+
+# Conclusion
+
+The results of this analysis suggest that GRE scores, GPA, and undergraduate institution rank are all significant predictors of graduate school admission. Students who were admitted generally had higher GRE scores and GPAs than students who were not admitted. Undergraduate institution rank also played an important role, with students from higher-ranked institutions having greater odds of admission.
+
+Of the three logistic regression models, the model that included GRE, GPA, and undergraduate institution rank provided the best overall fit, as indicated by its lower AIC value. The likelihood ratio tests also showed that adding GPA and institution rank improved the models. When tested on a separate group of students, the final model correctly classified approximately 69% of admissions outcomes. Although this was slightly better than the baseline accuracy of approximately 68%, the model had difficulty correctly identifying students who were admitted.
+
+Overall, these findings suggest that graduate school admission is associated with multiple academic factors rather than a single measure of student performance. However, the model's limited predictive accuracy indicates that other factors not included in this dataset may also influence admission decisions. Additional variables and a larger dataset could help improve future predictions.
