@@ -1,0 +1,181 @@
+
+---
+title: "Exam 3"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+# Task 1: Faculty Salaries
+
+
+```{r}
+# load faculty salary data
+salary_data <- read.csv("FacultySalaries_1995.csv")
+
+# look at the data
+head(salary_data)
+str(salary_data)
+```
+
+```{r}
+# load tidyr
+library(tidyr)
+library(dplyr)
+
+# make the salary data tidy
+salary_tidy <- salary_data %>%
+  pivot_longer(
+    cols = c(AvgFullProfSalary, AvgAssocProfSalary, AvgAssistProfSalary),
+    names_to = "Rank",
+    values_to = "Salary"
+  ) %>%
+  mutate(
+    Rank = recode(Rank,
+      AvgFullProfSalary = "Full",
+      AvgAssocProfSalary = "Associate",
+      AvgAssistProfSalary = "Assistant"
+    )
+  )
+
+# look at the cleaned data
+head(salary_tidy)
+```
+
+```{r}
+# create faculty salary boxplot
+library(ggplot2)
+
+# set the order of the variables
+salary_tidy$Rank <- factor(
+  salary_tidy$Rank,
+  levels = c("Assistant", "Associate", "Full")
+)
+
+salary_tidy$Tier <- factor(
+  salary_tidy$Tier,
+  levels = c("I", "IIA", "IIB")
+)
+
+# make the graph
+ggplot(salary_tidy, aes(x = Rank, y = Salary, fill = Rank)) +
+  geom_boxplot() +
+  facet_wrap(~Tier, nrow = 1) +
+  scale_fill_manual(
+    values = c(
+      "Assistant" = "#F8766D",
+      "Associate" = "#00BA38",
+      "Full" = "#619CFF"
+    ),
+    labels = c("Assist", "Assoc", "Full")
+  ) +
+  labs(
+    x = "Rank",
+    y = "Salary",
+    fill = "Rank"
+  ) +
+  theme_minimal()
+```
+
+## Task 2: ANOVA
+
+```{r} 
+# build an ANOVA model
+salary_anova <- aov(Salary ~ State + Tier + Rank, data = salary_tidy)
+
+# display the ANOVA results
+summary(salary_anova)
+```
+The ANOVA results showed that State, Tier, and Rank all had significant effects on faculty salary (p < 0.001). Rank had the largest F-statistic, followed by Tier and State.
+
+# Task 3: Juniper Oils
+
+```{r}
+# load juniper oils data
+juniper_data <- read.csv("Juniper_Oils.csv")
+
+# look at the data
+head(juniper_data)
+str(juniper_data)
+```
+
+```{r}
+# list of chemical compounds
+chemicals <- c(
+  "alpha.pinene", "para.cymene", "alpha.terpineol",
+  "cedr.9.ene", "alpha.cedrene", "beta.cedrene",
+  "cis.thujopsene", "alpha.himachalene", "beta.chamigrene",
+  "cuparene", "compound.1", "alpha.chamigrene",
+  "widdrol", "cedrol", "beta.acorenol",
+  "alpha.acorenol", "gamma.eudesmol", "beta.eudesmol",
+  "alpha.eudesmol", "cedr.8.en.13.ol",
+  "cedr.8.en.15.ol", "compound.2", "thujopsenal"
+)
+
+# tidy the data
+juniper_tidy <- juniper_data %>%
+  pivot_longer(
+    cols = all_of(chemicals),
+    names_to = "ChemicalID",
+    values_to = "Concentration"
+  )
+
+# look at the tidy data
+head(juniper_tidy)
+```
+# Task 4: Chemical Concentrations
+
+```{r}
+ggplot(juniper_tidy, aes(x = YearsSinceBurn, y = Concentration)) +
+  geom_smooth() +
+  facet_wrap(~ChemicalID, scales = "free_y", ncol = 5) +
+  labs(
+    x = "YearsSinceBurn",
+    y = "Concentration"
+  ) +
+  theme_minimal()
+```
+# Task 5: Generalized Linear Model
+```{r}
+chemical_labels <- c(
+  "alpha-pinene", "para-cymene", "alpha-terpineol",
+  "cedr-9-ene", "alpha-cedrene", "beta-cedrene",
+  "cis-thujopsene", "alpha-himachalene", "beta-chamigrene",
+  "cuparene", "compound 1", "alpha-chamigrene",
+  "widdrol", "cedrol", "beta-acorenol",
+  "alpha-acorenol", "gamma-eudesmol", "beta-eudesmol",
+  "alpha-eudesmol", "cedr-8-en-13-ol",
+  "cedr-8-en-15-ol", "compound 2", "thujopsenal"
+)
+
+juniper_tidy$ChemicalID <- factor(
+  juniper_tidy$ChemicalID,
+  levels = chemicals,
+  labels = chemical_labels
+)
+```
+  
+  
+```{r}
+juniper_model <- glm(
+  Concentration ~ ChemicalID * YearsSinceBurn,
+  data = juniper_tidy
+)
+
+library(broom)
+
+model_results <- tidy(juniper_model)
+
+significant_results <- model_results %>%
+  filter(p.value < 0.05)
+
+significant_results
+```
+
+```{r}
+print(significant_results, n = Inf, width = Inf)
+```
+
+The generalized linear model identified six significant terms (p < 0.05). Five chemicals had significantly different concentrations compared with alpha-pinene. The interaction between cis-thujopsene and years since burn was also significant, suggesting that its concentration changes over time differently than alpha-pinene.
